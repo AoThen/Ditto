@@ -144,8 +144,11 @@ func (h *Hub) runLoop() {
 				h.clients[client.userID] = make(map[*Client]bool)
 			}
 			h.clients[client.userID][client] = true
+			// Read the count inside the critical section: logging it after
+			// Unlock would race with closeAll / unregister map writes.
+			total := len(h.clients[client.userID])
 			h.mu.Unlock()
-			log.Printf("[ws] client registered for user_id=%d, total connections: %d", client.userID, len(h.clients[client.userID]))
+			log.Printf("[ws] client registered for user_id=%d, total connections: %d", client.userID, total)
 
 		case client := <-h.unregister:
 			h.mu.Lock()
