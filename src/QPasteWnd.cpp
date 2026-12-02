@@ -1742,7 +1742,7 @@ BOOL CQPasteWnd::FillList(CString csSQLSearch)
 					{
 						CString pinyinLike;
 						pinyinLike.Format(_T("Main.pinyin LIKE '%s'"),
-							CString(CT2W(pinyinQuery.patterns[i].c_str(), CP_UTF8)));
+							CString(CA2T(pinyinQuery.patterns[i].c_str(), CP_UTF8)));
 						preds.push_back(pinyinLike);
 					}
 				}
@@ -1816,7 +1816,7 @@ BOOL CQPasteWnd::FillList(CString csSQLSearch)
 					for (size_t i = 0; i < pinyinQuery.patterns.size(); i++)
 					{
 						sortCase.Format(_T("%s WHEN Main.pinyin LIKE '%s' THEN 4 "),
-							sortCase, CString(CT2W(pinyinQuery.patterns[i].c_str(), CP_UTF8)));
+							sortCase, CString(CA2T(pinyinQuery.patterns[i].c_str(), CP_UTF8)));
 					}
 				}
 				sortCase += _T("ELSE 5 END, Main.clipOrder DESC, Main.lID DESC");
