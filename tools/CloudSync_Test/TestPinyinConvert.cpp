@@ -138,11 +138,12 @@ TEST(SegmentQuery, CompleteSyllables)
 {
 	PinyinQuery q = CPinyinConvert::SegmentQuery("zhangsan");
 	EXPECT_TRUE(q.bAnchored);
-	// Greedy split first ("zhang"+"san"), then the backtracked "zhang"+"sa"+"n"
-	// (both "sa" and "n" are valid syllable prefixes).
-	EXPECT_EQ(q.patterns.size(), 2u);
+	// The greedy split wins the first pattern; backtracked splits fill out
+	// the rest within the 4-variant cap, including "ng" and "n" being
+	// valid syllables on their own ("zha" + "ng" + "san", ...).
 	EXPECT_EQ(q.patterns[0], "% zhang san%");
 	EXPECT_EQ(q.patterns[1], "% zhang sa n%");
+	EXPECT_EQ(q.patterns.size(), 4u);
 }
 
 TEST(SegmentQuery, PartialTail)
