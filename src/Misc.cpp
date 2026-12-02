@@ -997,6 +997,19 @@ bool IsDelayedRenderGuardApp(CString activeApp)
 	return activeApp.MakeLower() == _T("powerpnt.exe");
 }
 
+bool IsTerminalPasteTarget(CString processName)
+{
+	// 终端类应用开启 bracketed paste 模式时，会在粘贴内容前后包裹 ESC[200~ / ESC[201~，
+	// 若目标 shell 不识别这些标记则会作为普通字符泄漏。对这些目标粘贴前剥离 ANSI 转义序列。
+	// 模糊匹配，兼容 MobaXterm 各版本号（如 MobaXterm_Personal_26.4.exe、MobaXterm_Professional_27.x.exe）
+	processName.MakeLower();
+	if (processName.Find(_T("meatshell")) >= 0)
+		return true;
+	if (processName.Find(_T("mobaxterm")) >= 0)
+		return true;
+	return false;
+}
+
 BOOL IsVista()
 {
 	OSVERSIONINFOW osvi;

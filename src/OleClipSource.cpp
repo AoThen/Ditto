@@ -225,6 +225,12 @@ BOOL COleClipSource::DoImmediateRender()
 		PasteAsImage(clip);
 	}
 
+	// 终端目标：剥离 ANSI 转义序列（独立于用户配置的文本变换，可叠加执行）
+	if (m_pasteOptions.m_stripAnsiEscape)
+	{
+		StripAnsiEscape(clip);
+	}
+
 	SaveDittoFileDataToFile(clip);
 
 	if (m_pasteOptions.m_pasteScriptGuid != _T(""))
@@ -707,6 +713,106 @@ void COleClipSource::AsciiOnly(CClip& clip)
 			{
 				char item = cs[i];
 				if (item >= 0x00 && item <= 0x7F)
+				{
+					newString += item;
+				}
+			}
+		}
+
+		HGLOBAL hGlobal = NewGlobalP(newString.GetBuffer(), (newString.GetLength() + 1));
+
+		asciiTextFormat->Data(hGlobal);
+	}
+}
+
+void COleClipSource::StripAnsiEscape(CClip& clip)
+{
+	IClipFormat* unicodeTextFormat = clip.m_Formats.FindFormatEx(CF_UNICODETEXT);
+	if (unicodeTextFormat != NULL)
+	{
+		CString cs(unicodeTextFormat->GetAsCString());
+		CString newString;
+
+		//free the old text we are going to replace it below with the escape-stripped version
+		unicodeTextFormat->Free();
+
+		long len = cs.GetLength();
+
+		if (len > 0)
+		{
+			for (int i = 0; i < len; i++)
+			{
+				wchar_t item = cs[i];
+				if (item == 0x1B) // ESC
+				{
+					// CSI sequence: ESC [ <param/intermediate bytes> <final byte 0x40-0x7E>
+					// 跳过整段 CSI 转义序列（含 bracketed paste 标记 ESC[200~ / ESC[201~）
+					if (i + 1 < len && cs[i + 1] == '[')
+					{
+						int j = i + 2;
+						while (j < len && (cs[j] < 0x40 || cs[j] > 0x7E))
+						{
+							j++;
+						}
+						if (j < len)
+						{
+							i = j; // for 循环 i++ 将跳过终止字节
+						}
+						else
+						{
+							i = len - 1; // 未找到终止字节，跳到末尾
+						}
+					}
+					// 孤立的 ESC 直接丢弃
+				}
+				else
+				{
+					newString += item;
+				}
+			}
+		}
+
+		HGLOBAL hGlobal = NewGlobalP(newString.GetBuffer(), ((newString.GetLength() + 1) * sizeof(wchar_t)));
+
+		unicodeTextFormat->Data(hGlobal);
+	}
+
+	IClipFormat* asciiTextFormat = clip.m_Formats.FindFormatEx(CF_TEXT);
+	if (asciiTextFormat != NULL)
+	{
+		CStringA cs(asciiTextFormat->GetAsCStringA());
+		CStringA newString;
+
+		//free the old text we are going to replace it below with the escape-stripped version
+		asciiTextFormat->Free();
+
+		long len = cs.GetLength();
+
+		if (len > 0)
+		{
+			for (int i = 0; i < len; i++)
+			{
+				char item = cs[i];
+				if (item == 0x1B) // ESC
+				{
+					if (i + 1 < len && cs[i + 1] == '[')
+					{
+						int j = i + 2;
+						while (j < len && ((unsigned char)cs[j] < 0x40 || (unsigned char)cs[j] > 0x7E))
+						{
+							j++;
+						}
+						if (j < len)
+						{
+							i = j;
+						}
+						else
+						{
+							i = len - 1;
+						}
+					}
+				}
+				else
 				{
 					newString += item;
 				}

@@ -62,6 +62,7 @@ protected:
 	void InvertCase(CClip &clip);
 	void CamelCase(CClip& clip);
 	void AsciiOnly(CClip& clip);
+	void StripAnsiEscape(CClip& clip);
 	void PutGuidOntoClipboard(CClip& clip);
 	void PasteAsImage(CClip& clip);
 };

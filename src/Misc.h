@@ -236,6 +236,9 @@ CString TopLevelWindowText(DWORD pid);
 // 使用延迟渲染且对重复读取敏感的复制源应用（如 PowerPoint），需收敛剪贴板访问
 bool IsDelayedRenderGuardApp(CString activeApp);
 
+// 粘贴目标是否为终端类应用（meatshell / MobaXterm 等），需剥离 ANSI 转义序列
+bool IsTerminalPasteTarget(CString processName);
+
 BOOL DarkAppWindows10Setting();
 DWORD Windows10AccentColor();
 

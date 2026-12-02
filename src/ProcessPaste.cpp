@@ -29,6 +29,17 @@ BOOL CProcessPaste::DoPaste()
 
 	try
 	{
+		// 检测目标是否为终端类应用，启用 ANSI 转义序列剥离
+		HWND targetWnd = theApp.m_activeWnd.ActiveWnd();
+		if (targetWnd != NULL)
+		{
+			CString targetApp = GetProcessName(targetWnd);
+			if (IsTerminalPasteTarget(targetApp))
+			{
+				m_pasteOptions.m_stripAnsiEscape = true;
+			}
+		}
+
 		m_pOle->m_pasteOptions = m_pasteOptions;
 		if (!m_pOle->DoImmediateRender())
 		{
