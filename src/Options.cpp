@@ -1882,17 +1882,20 @@ void CGetSetOptions::SetCloudInitialPushDone(BOOL bValue)
 	SetProfileString("CloudInitialPushDone", csValue);
 }
 
-BOOL CGetSetOptions::GetPinyinBackfillDone()
+// Pinyin stream format version of the last completed full rebuild.
+// Bump when the stored stream format changes (v2: space-separated
+// syllable streams) so every database is re-derived once on upgrade.
+int CGetSetOptions::GetPinyinBackfillVersion()
 {
-	CString csValue = GetProfileString("PinyinBackfillDone", _T("0"));
-	return _ttoi(csValue) != 0;
+	CString csValue = GetProfileString("PinyinBackfillVersion", _T("0"));
+	return _ttoi(csValue);
 }
 
-void CGetSetOptions::SetPinyinBackfillDone(BOOL bValue)
+void CGetSetOptions::SetPinyinBackfillVersion(int version)
 {
 	CString csValue;
-	csValue.Format(_T("%d"), bValue ? 1 : 0);
-	SetProfileString("PinyinBackfillDone", csValue);
+	csValue.Format(_T("%d"), version);
+	SetProfileString("PinyinBackfillVersion", csValue);
 }
 
 __int64 CGetSetOptions::GetCloudInitialPushOffset()

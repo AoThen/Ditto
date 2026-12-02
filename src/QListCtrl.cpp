@@ -2394,17 +2394,17 @@ int CQListCtrl::HighlightPinyinText(CString& csText, const CString& searchText, 
 	CT2A searchA(searchText, CP_UTF8);
 	std::string searchStr(searchA);
 	std::transform(searchStr.begin(), searchStr.end(), searchStr.begin(), ::tolower);
-	size_t matchLen = searchStr.length();
 
-	// Match the full pinyin stream first, then the abbreviation variants.
-	// The char length table of the matched stream maps byte offsets back
-	// to display characters.
+	// Mirror the SQL semantics: a boundary-anchored match on the
+	// space-separated pinyin stream first, then a plain substring on the
+	// abbreviation variants (the abbreviation column keeps substring
+	// semantics). The char length tables map byte offsets back to display
+	// characters; the matched byte window includes separator spaces.
 	size_t pos = std::string::npos;
+	size_t matchLen = 0;
 	const std::vector<int>* lens = NULL;
 
-	std::string lowPinyin = pStreams->pinyin;
-	std::transform(lowPinyin.begin(), lowPinyin.end(), lowPinyin.begin(), ::tolower);
-	pos = lowPinyin.find(searchStr);
+	pos = CPinyinConvert::FindAnchoredInStream(pStreams->pinyin, searchStr, &matchLen);
 	if (pos != std::string::npos)
 		lens = &pStreams->pinyinCharLens;
 
@@ -2417,6 +2417,7 @@ int CQListCtrl::HighlightPinyinText(CString& csText, const CString& searchText, 
 			pos = lowAbbr.find(searchStr);
 			if (pos != std::string::npos)
 			{
+				matchLen = searchStr.length();
 				lens = &pStreams->abbrVariants[v].charLens;
 				break;
 			}

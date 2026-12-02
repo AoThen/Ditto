@@ -104,6 +104,8 @@ public:
 
     // Attributes
 public:
+    // Upper bound of the capped count query for active searches.
+    static const int kSearchCountCap = 1000;
 
     // Operations
 public:
@@ -174,6 +176,10 @@ public:
 	CCustomFriendsHelper m_customFriendsHelper;
 	bool m_noSearchResults;
 	bool m_bShowStarredClips;
+	// Set while the list count was produced by the capped search count
+	// query, so the title bar can show "1000+" instead of a possibly
+	// truncated total.
+	bool m_bCountCapped = false;
 	BOOL m_bPrevDarkMode;	// tracks dark/light theme for button reload
 	CAccel m_timerAction;
 	__int64 m_lastDbWrite;

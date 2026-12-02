@@ -57,10 +57,25 @@ void CQPasteWndThread::OnSetListCount(void *param)
     CQPasteWnd *pasteWnd = (CQPasteWnd*)param;
 
     static CEvent UpdateTimeEvent(TRUE, TRUE, _T("Ditto_Update_Clip_Time"), NULL);
+
+    ResetEvent(m_SearchingEvent);
+
+    {
+        // A newer search raised the stop flag: its load-items event will run
+        // the fresh count, so skip this stale one instead of waiting on the
+        // update-time event and re-scanning.
+        ATL::CCritSecLock csLock(pasteWnd->m_CritSection.m_sect);
+        if (pasteWnd->m_bStopQuery)
+        {
+            Log(_T("Skip stale list count - newer search pending"));
+            SetEvent(m_SearchingEvent);
+            return;
+        }
+    }
+
     //If we pasted then wait for the time on the pasted event to be updated before we query the db
     DWORD dRet = WaitForSingleObject(UpdateTimeEvent, 2000);
 
-    ResetEvent(m_SearchingEvent);
     long lTick = GetTickCount();
 
 	CString countSQL = m_countSql;

@@ -319,8 +319,8 @@ public:
 	static void     SetCloudLastSyncTime(__int64 value);
 	static BOOL     GetCloudInitialPushDone();
 	static void     SetCloudInitialPushDone(BOOL bValue);
-	static BOOL     GetPinyinBackfillDone();
-	static void     SetPinyinBackfillDone(BOOL bValue);
+	static int      GetPinyinBackfillVersion();
+	static void     SetPinyinBackfillVersion(int version);
 	static __int64  GetCloudInitialPushOffset();
 	static void     SetCloudInitialPushOffset(__int64 value);
 	static __int64  GetCloudLastPushTime();

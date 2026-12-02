@@ -1497,6 +1497,8 @@ void CQPasteWnd::UpdateStatus(bool bRepaintImmediately)
 
 	CString cs;
 	cs.Format(_T(" - %d/%d"), m_lstHeader.GetSelectedCount(), m_lstHeader.GetItemCount());
+	if (m_bCountCapped)
+		cs += _T("+");
 	title += cs;
 
 	if (theApp.m_Status != "")
@@ -1624,6 +1626,11 @@ BOOL CQPasteWnd::FillList(CString csSQLSearch)
 
 	CString pinyinBaseFilter = strFilter;
 
+	// True when the search text produced at least one real predicate. When
+	// it stayed false the filter is just the view base filter, so the count
+	// must remain exact instead of being capped.
+	bool bActiveSearchFilter = false;
+
 	if (csSQLSearch == "")
 	{
 		m_strSQLSearch = m_bShowStarredClips ? strFilter : _T("");
@@ -1715,24 +1722,29 @@ BOOL CQPasteWnd::FillList(CString csSQLSearch)
 				lowSearch.MakeLower();
 				if (lowSearch.GetLength() > 64)
 					lowSearch = lowSearch.Left(64);
-				// Safety note: alphaOnly comes from ExtractAlpha (letters only),
-				// so quote/percent injection is impossible; the escaping below
-				// is defence in depth for the LIKE pattern/escape chars.
-				lowSearch.Replace(_T("\\"), _T("\\\\"));
-				lowSearch.Replace(_T("'"), _T("''"));
-				lowSearch.Replace(_T("%"), _T("\\%"));
-				lowSearch.Replace(_T("_"), _T("\\_"));
 
-				// A single letter only matches the abbreviation column (first
-				// letters); longer queries also match the full pinyin stream.
+				// lowSearch is pure a-z after ExtractAlpha+MakeLower, so the
+				// embedded LIKE literals cannot inject quotes or wildcards.
 				CString pinyinAbbrLike;
-				pinyinAbbrLike.Format(_T("Main.pinyinAbbr LIKE '%%%s%%' ESCAPE '\\'"), lowSearch);
+				pinyinAbbrLike.Format(_T("Main.pinyinAbbr LIKE '%%%s%%'"), lowSearch);
 				preds.push_back(pinyinAbbrLike);
+
+				// Boundary-anchored syllable matching on the space-separated
+				// full pinyin stream: the query must start at a syllable/word
+				// boundary, so short queries never match syllable middles
+				// (e.g. "an" no longer hits "zhang").
 				if (lowSearch.GetLength() >= 2)
 				{
-					CString pinyinLike;
-					pinyinLike.Format(_T("Main.pinyin LIKE '%%%s%%' ESCAPE '\\'"), lowSearch);
-					preds.push_back(pinyinLike);
+					CT2A lowA(lowSearch, CP_UTF8);
+					std::string low(lowA);
+					PinyinQuery pinyinQuery = CPinyinConvert::SegmentQuery(low);
+					for (size_t i = 0; i < pinyinQuery.patterns.size(); i++)
+					{
+						CString pinyinLike;
+						pinyinLike.Format(_T("Main.pinyin LIKE '%s'"),
+							CString(CT2W(pinyinQuery.patterns[i], CP_UTF8)));
+						preds.push_back(pinyinLike);
+					}
 				}
 			}
 		}
@@ -1747,6 +1759,7 @@ BOOL CQPasteWnd::FillList(CString csSQLSearch)
 				strFilter += preds[i];
 			}
 			strFilter += _T(")");
+			bActiveSearchFilter = true;
 		}
 		else
 		{
@@ -1769,13 +1782,66 @@ BOOL CQPasteWnd::FillList(CString csSQLSearch)
 		m_strSQLSearch = strFilter;
 		m_strSearch = csSearchText;
 		m_lstHeader.SetSearchText(csSearchText);
+
+		// Relevance ordering for single-token alpha searches: exact match
+		// first, then description prefix, then pinyin tiers (abbr exact,
+		// abbr prefix, syllable starts). Ties fall back to recency with a
+		// deterministic lID tail so OFFSET pagination stays stable.
+		{
+			bool bSingleToken = csSearchText.Find(_T(" ")) == -1 &&
+				csSearchText.Find(_T("\t")) == -1 &&
+				csSearchText.Find(_T("\n")) == -1 &&
+				csSearchText.Find(_T("\r")) == -1;
+			CString alphaAll = CPinyinConvert::ExtractAlpha(csSearchText);
+			bool bPureAlpha = alphaAll != _T("") && alphaAll == csSearchText;
+			if (bSingleToken && bPureAlpha &&
+				bQuickPrefix == FALSE && bFullPrefix == FALSE)
+			{
+				CString lowRank = csSearchText;
+				lowRank.MakeLower();
+				if (lowRank.GetLength() > 64)
+					lowRank = lowRank.Left(64);
+
+				CString sortCase;
+				sortCase.Format(_T("CASE WHEN Main.mText LIKE '%s' THEN 0 "), lowRank);
+				sortCase.Format(_T("%s WHEN Main.mText LIKE '%s%%' THEN 1 "), sortCase, lowRank);
+				sortCase.Format(_T("%s WHEN Main.pinyinAbbr LIKE '%%%s %%' THEN 2 "), sortCase, lowRank);
+				sortCase.Format(_T("%s WHEN Main.pinyinAbbr LIKE '%%%s%%' THEN 3 "), sortCase, lowRank);
+
+				if (lowRank.GetLength() >= 2)
+				{
+					CT2A lowA(lowRank, CP_UTF8);
+					std::string low(lowA);
+					PinyinQuery pinyinQuery = CPinyinConvert::SegmentQuery(low);
+					for (size_t i = 0; i < pinyinQuery.patterns.size(); i++)
+					{
+						sortCase.Format(_T("%s WHEN Main.pinyin LIKE '%s' THEN 4 "),
+							sortCase, CString(CT2W(pinyinQuery.patterns[i], CP_UTF8)));
+					}
+				}
+				sortCase += _T("ELSE 5 END, Main.clipOrder DESC, Main.lID DESC");
+				csSort = sortCase;
+			}
+		}
 	}
 
 	CString sql;
 	CString countSql;
 
 	//Format the count and select sql queries for the thread
-	countSql.Format(_T("SELECT COUNT(%s Main.lID) FROM Main %s where %s"), IsDistinct, dataJoin, strFilter);
+	if (bActiveSearchFilter)
+	{
+		//Capped count for active searches: scanning thousands of matching
+		//rows just to count them costs more than an exact total is worth.
+		//The list shows the first kSearchCountCap matches; non-search views
+		//(or a search text that produced no predicate) keep the exact count.
+		countSql.Format(_T("SELECT COUNT(*) FROM (SELECT %s Main.lID FROM Main %s where %s LIMIT %d)"),
+			IsDistinct, dataJoin, strFilter, kSearchCountCap);
+	}
+	else
+	{
+		countSql.Format(_T("SELECT COUNT(%s Main.lID) FROM Main %s where %s"), IsDistinct, dataJoin, strFilter);
+	}
 
 	sql.Format(_T("SELECT %s Main.lID, Main.mText, Main.lParentID, Main.lDontAutoDelete, ")
 		_T("Main.lShortCut, Main.bIsGroup, Main.QuickPasteText, Main.clipOrder, Main.clipGroupOrder, ")
@@ -6640,6 +6706,7 @@ void CQPasteWnd::OnUpdateMenuNewclip(CCmdUI* pCmdUI)
 LRESULT CQPasteWnd::OnSetListCount(WPARAM wParam, LPARAM lParam)
 {
 	m_noSearchResults = false;
+	m_bCountCapped = !m_strSearch.IsEmpty() && (int)wParam >= kSearchCountCap;
 
 	int x = m_lstHeader.GetScrollPos(SB_HORZ);
 	int y = m_lstHeader.GetScrollPos(SB_VERT);

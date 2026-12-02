@@ -241,10 +241,16 @@ BOOL OpenDatabase(CString dbPath)
 
 // ---------------------------------------------------------------------------
 // Pinyin index rebuild: databases created before the pinyin columns existed
-// contain clips with empty pinyin/pinyinAbbr, and older rows still carry the
-// legacy stream format. Rebuild every clip row once on a background thread in
-// small batches so clipboard writes are not blocked.
+// contain clips with empty pinyin/pinyinAbbr, and databases built with an
+// older stream format still carry legacy rows. The rebuild re-derives every
+// clip row on a background thread in small batches so clipboard writes are
+// not blocked. It runs once per stream-format version (see
+// GetPinyinBackfillVersion), so an upgrade that changes the format triggers
+// one more full pass.
 // ---------------------------------------------------------------------------
+
+// Stream format v2: space-separated syllable streams with boundary spaces.
+static const int PINYIN_BACKFILL_VERSION = 2;
 
 static LONG s_pinyinBackfillRunning = 0;
 // Manual-reset stop signal; process-lifetime handle, never closed so a
@@ -338,7 +344,7 @@ static UINT __cdecl PinyinBackfillThreadProc(LPVOID pParam)
 		Sleep(100);
 	}
 
-	CGetSetOptions::SetPinyinBackfillDone(TRUE);
+	CGetSetOptions::SetPinyinBackfillVersion(PINYIN_BACKFILL_VERSION);
 	InterlockedExchange(&s_pinyinBackfillRunning, 0);
 	Log(StrF(_T("PinyinBackfill: completed, %d rows"), processed));
 	if (hNotifyWnd != NULL && IsWindow(hNotifyWnd))
@@ -369,7 +375,8 @@ static PinyinRebuildStart StartPinyinBackfillInternal(HWND hNotifyWnd)
 
 	if (count <= 0)
 	{
-		CGetSetOptions::SetPinyinBackfillDone(TRUE);
+		// Empty database: the format version is trivially current.
+		CGetSetOptions::SetPinyinBackfillVersion(PINYIN_BACKFILL_VERSION);
 		InterlockedExchange(&s_pinyinBackfillRunning, 0);
 		return PBRS_NOTHING_TO_DO;
 	}
@@ -385,7 +392,7 @@ static PinyinRebuildStart StartPinyinBackfillInternal(HWND hNotifyWnd)
 
 void StartPinyinBackfillIfNeeded()
 {
-	if (CGetSetOptions::GetPinyinBackfillDone())
+	if (CGetSetOptions::GetPinyinBackfillVersion() >= PINYIN_BACKFILL_VERSION)
 		return;
 	StartPinyinBackfillInternal(NULL);
 }
