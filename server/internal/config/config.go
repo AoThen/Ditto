@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -31,6 +32,7 @@ type Config struct {
 	MaxClipsPerUser      int           // Maximum clips per user
 	SoftDeleteRetention  time.Duration // How long to keep soft-deleted records before hard-delete
 	AllowedOrigins       []string      // CORS + WebSocket allowed origins
+	TrustedProxies       []string      // Proxy IPs/CIDRs trusted for X-Forwarded-For; empty = trust none
 	CookieSecure         bool          // Whether to set Secure flag on cookies
 	TokenExpiryAccess    time.Duration
 	TokenExpiryRefresh   time.Duration
@@ -159,17 +161,38 @@ func Load() *Config {
 	}
 	// Default: empty = CORS disabled (same-origin deployment)
 
-	// H1 FIX: Cookie Secure flag - default true for production, overridable for dev
-	// Auto-detect localhost development: disable Secure flag when no TLS cert is configured
+	// P0 FIX: Trusted proxies for X-Forwarded-For. Gin defaults to trusting all
+	// proxies, which lets clients spoof their IP and bypass IP-based rate
+	// limiting. Empty means trust none: ClientIP() returns the direct peer.
+	// Deployments behind a reverse proxy must set TRUSTED_PROXIES to the
+	// proxy's IP/CIDR list, otherwise all clients share the proxy's IP.
+	trustedProxies := []string{}
+	if proxiesStr := os.Getenv("TRUSTED_PROXIES"); proxiesStr != "" {
+		for _, entry := range strings.Split(proxiesStr, ",") {
+			trimmed := strings.TrimSpace(entry)
+			if trimmed == "" {
+				continue
+			}
+			if _, _, err := net.ParseCIDR(trimmed); err == nil {
+				trustedProxies = append(trustedProxies, trimmed)
+				continue
+			}
+			if net.ParseIP(trimmed) != nil {
+				trustedProxies = append(trustedProxies, trimmed)
+				continue
+			}
+			log.Printf("[WARN] TRUSTED_PROXIES entry %q is neither an IP nor a CIDR, ignoring it", trimmed)
+		}
+	}
+
+	// P1 FIX: Cookie Secure defaults to true. The old auto-downgrade (disable
+	// Secure whenever no TLS cert is configured) silently weakened cookies in
+	// reverse-proxy deployments where TLS terminates at the proxy. Only
+	// non-HTTPS environments may opt out, explicitly via INSECURE_COOKIES.
 	cookieSecure := true
 	if env := os.Getenv("INSECURE_COOKIES"); env == "true" || env == "1" {
 		cookieSecure = false
 		log.Printf("[INFO] INSECURE_COOKIES enabled: cookies will not require HTTPS")
-	}
-	// Auto-detect: if TLS cert is not configured, assume dev environment
-	if os.Getenv("TLS_CERT") == "" {
-		cookieSecure = false
-		log.Printf("[INFO] No TLS cert configured: Secure cookie flag disabled for HTTP")
 	}
 
 	maxPushLimit := 1000
@@ -223,6 +246,7 @@ func Load() *Config {
 		MaxClipAge:           maxClipAge,
 		MaxClipsPerUser:      maxClipsPerUser,
 		AllowedOrigins:       allowedOrigins,
+		TrustedProxies:       trustedProxies,
 		CookieSecure:         cookieSecure,
 		TokenExpiryAccess:    loadTokenExpiry("JWT_ACCESS_TOKEN_EXPIRY", DefaultTokenExpiryAccess),
 		TokenExpiryRefresh:   loadTokenExpiry("JWT_REFRESH_TOKEN_EXPIRY", DefaultTokenExpiryRefresh),

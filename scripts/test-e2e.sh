@@ -78,6 +78,9 @@ fi
 # Test 4: Start Go backend in background
 info "Test 4: Starting Go backend server..."
 cd "$SERVER_DIR"
+# E2E runs over plain HTTP, so cookies must opt out of the Secure flag
+# explicitly (the server keeps Secure cookies by default).
+export INSECURE_COOKIES=true
 "$SERVER_BIN" > /tmp/ditto-server.log 2>&1 &
 SERVER_PID=$!
 

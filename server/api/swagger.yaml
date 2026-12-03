@@ -389,6 +389,7 @@ paths:
       responses:
         '200': { description: 加密已启用 }
         '400': { description: 请求参数错误（40000） }
+        '429': { description: 尝试次数过多（42903） }
   /api/v1/encryption/salt:
     get:
       tags: [encryption]
@@ -417,6 +418,7 @@ paths:
                 verification_hash: { type: string }
       responses:
         '200': { description: 已关闭 }
+        '429': { description: 尝试次数过多（42903） }
   /api/v1/encryption/change-password:
     post:
       tags: [encryption]
@@ -428,6 +430,7 @@ paths:
             schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
       responses:
         '200': { description: 密码已修改 }
+        '429': { description: 尝试次数过多（42903） }
 
   # ---------------- 统计 ----------------
   /api/v1/stats/overview:

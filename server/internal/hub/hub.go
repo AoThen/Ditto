@@ -104,6 +104,15 @@ func (h *Hub) Run() {
 func (h *Hub) runLoop() {
 	defer h.wg.Done()
 
+	// P0 FIX: a panic in this loop (e.g. broadcast helpers) must not kill the
+	// whole process. Log it and shut down the hub cleanly.
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("[ws] hub runLoop recovered from panic: %v", r)
+			h.cancel()
+		}
+	}()
+
 	ticker := time.NewTicker(pingPeriod)
 	defer ticker.Stop()
 
@@ -155,7 +164,13 @@ func (h *Hub) runLoop() {
 			if conns, ok := h.clients[client.userID]; ok {
 				if _, ok := conns[client]; ok {
 					delete(conns, client)
-					close(client.send)
+					// P0 FIX: signal the client to stop by closing its done
+					// channel instead of closing its send channel. Broadcast and
+					// ping goroutines send to send non-blockingly outside the
+					// lock; closing send here could race with those sends and
+					// panic the whole process. done is closed exactly once and
+					// WritePump exits on it.
+					client.Close()
 					if len(conns) == 0 {
 						delete(h.clients, client.userID)
 					}
@@ -333,7 +348,9 @@ func (h *Hub) closeAll() {
 			case client.send <- goawayMsg:
 			default:
 			}
-			close(client.send)
+			// P0 FIX: close the done channel, not the send channel — broadcast
+			// goroutines may still be sending to send concurrently.
+			client.Close()
 			log.Printf("[ws] closing connection for user_id=%d", userID)
 		}
 		delete(h.clients, userID)

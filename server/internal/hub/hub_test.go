@@ -106,21 +106,18 @@ func waitForCount(t *testing.T, h *Hub, userID int64, expected int) {
 	}, time.Second, time.Millisecond)
 }
 
-// drainAndVerifyClosed drains all buffered messages from ch and asserts the
-// channel is closed.
-func drainAndVerifyClosed(t *testing.T, ch <-chan map[string]interface{}) {
+// verifyDoneClosed asserts the client's done channel has been closed, which
+// signals WritePump to exit. The send channel is intentionally never closed
+// (broadcasters send to it concurrently), so done is the lifecycle signal.
+func verifyDoneClosed(t *testing.T, done <-chan struct{}) {
 	t.Helper()
-	deadline := time.After(time.Second)
-	for {
-		select {
-		case _, ok := <-ch:
-			if !ok {
-				return
-			}
-		case <-deadline:
-			t.Fatal("channel not closed within timeout")
-			return
+	select {
+	case _, ok := <-done:
+		if ok {
+			t.Fatal("done channel should be closed")
 		}
+	case <-time.After(time.Second):
+		t.Fatal("done channel not closed within timeout")
 	}
 }
 
@@ -289,8 +286,8 @@ func TestShutdown_ClosesAllConnections(t *testing.T) {
 
 	h.Shutdown()
 
-	drainAndVerifyClosed(t, c1.send)
-	drainAndVerifyClosed(t, c2.send)
+	verifyDoneClosed(t, c1.done)
+	verifyDoneClosed(t, c2.done)
 }
 
 func TestUserConnectionCount_NonExistentUser(t *testing.T) {

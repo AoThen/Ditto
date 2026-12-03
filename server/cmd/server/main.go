@@ -148,12 +148,23 @@ func main() {
 	r := gin.New()
 	r.Use(gin.Recovery())
 
+	// P0 FIX: Cap every request body so a single request cannot exhaust memory.
+	// The clip sync endpoint is the only one allowed a larger allowance.
+	r.Use(middleware.BodyLimit())
+
+	// P0 FIX: Trust no proxies by default so X-Forwarded-For cannot be spoofed
+	// to bypass IP-based rate limiting. Set TRUSTED_PROXIES for reverse proxy
+	// deployments.
+	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+		log.Fatalf("[FATAL] Invalid TRUSTED_PROXIES configuration: %v", err)
+	}
+
 	// CORS middleware: only enable when ALLOWED_ORIGINS is explicitly configured.
 	// For same-origin deployment (Go serves both API and static files), CORS is not needed.
 	if len(cfg.AllowedOrigins) > 0 {
 		r.Use(cors.New(cors.Config{
 			AllowOrigins:     cfg.AllowedOrigins,
-			AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+			AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 			AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "Sec-WebSocket-Protocol"},
 			ExposeHeaders:    []string{"Content-Length", "Content-Disposition"},
 			AllowCredentials: true,
@@ -229,11 +240,12 @@ func main() {
 
 		encryption := protected.Group("/encryption")
 		{
-			encryption.POST("/setup", encryptionHandler.SetupEncryption)
+			// P1 FIX: throttle passphrase verification on sensitive endpoints.
+			encryption.POST("/setup", rateLimiter.EncryptionRateLimit(), encryptionHandler.SetupEncryption)
 			encryption.GET("/salt", encryptionHandler.GetEncryptionSalt)
 			encryption.GET("/key-material", encryptionHandler.GetKeyMaterial)
-			encryption.POST("/disable", encryptionHandler.DisableEncryption)
-			encryption.POST("/change-password", encryptionHandler.ChangeEncryptionPassword)
+			encryption.POST("/disable", rateLimiter.EncryptionRateLimit(), encryptionHandler.DisableEncryption)
+			encryption.POST("/change-password", rateLimiter.EncryptionRateLimit(), encryptionHandler.ChangeEncryptionPassword)
 		}
 
 		stats := protected.Group("/stats")

@@ -128,19 +128,33 @@
                   <span class="format-name">{{ getFormatName(fmt.format_type) }}</span>
                   <span class="format-size">({{ fmt.data_size }} 字节)</span>
                 </div>
-                <el-button size="small" type="primary" @click="handleDownloadFormat(currentClip.id, fmt.format_type)">
+                <el-button
+                  size="small"
+                  type="primary"
+                  :disabled="fmt.encrypted"
+                  @click="handleDownloadFormat(currentClip.id, fmt.format_type)"
+                >
                   <el-icon><Download /></el-icon> 下载原始数据
                 </el-button>
               </div>
 
               <div class="format-preview">
+                <el-alert
+                  v-if="fmt.encrypted"
+                  title="内容已端到端加密"
+                  type="info"
+                  :closable="false"
+                  description="该剪贴板内容经过端到端加密，网页面板无法解密展示，请在桌面客户端中查看。"
+                  style="margin-bottom: 8px"
+                />
+
                 <!-- Text Preview -->
-                <div v-if="isTextFormat(fmt.format_type)" class="text-preview">
+                <div v-if="!fmt.encrypted && isTextFormat(fmt.format_type)" class="text-preview">
                   <pre class="text-content">{{ decodeTextData(fmt) }}</pre>
                 </div>
 
                 <!-- HTML Preview -->
-                <div v-else-if="isHTMLFormat(fmt.format_type)" class="html-preview">
+                <div v-else-if="!fmt.encrypted && isHTMLFormat(fmt.format_type)" class="html-preview">
                   <iframe
                     :srcdoc="decodeHTMLData(fmt)"
                     sandbox=""
@@ -150,7 +164,7 @@
                 </div>
 
                 <!-- Image Preview -->
-                <div v-else-if="isImageFormat(fmt.format_type)" class="image-preview">
+                <div v-else-if="!fmt.encrypted && isImageFormat(fmt.format_type)" class="image-preview">
                   <el-image
                     v-if="fmt.data"
                     :src="'data:' + getImageMime(fmt.format_type) + ';base64,' + fmt.data"
@@ -169,14 +183,14 @@
                 </div>
 
                 <!-- File Path Preview -->
-                <div v-else-if="isFileFormat(fmt.format_type)" class="file-preview">
+                <div v-else-if="!fmt.encrypted && isFileFormat(fmt.format_type)" class="file-preview">
                   <ul>
                     <li v-for="(path, pidx) in decodeFilePaths(fmt)" :key="pidx">{{ path }}</li>
                   </ul>
                 </div>
 
                 <!-- Raw Binary Preview (hex) -->
-                <div v-else class="raw-preview">
+                <div v-else-if="!fmt.encrypted" class="raw-preview">
                   <el-alert
                     :title="`二进制数据 (${fmt.data_size} 字节，${fmt.encoding || 'base64'} 编码)`"
                     type="info"
@@ -417,6 +431,10 @@ async function copyToClipboard() {
   if (!currentClip.value?.formats) return
   const textFormat = currentClip.value.formats.find(f => isTextFormat(f.format_type))
   if (!textFormat) return
+  if (textFormat.encrypted) {
+    ElMessage.warning('内容已端到端加密，无法复制，请在桌面客户端中查看')
+    return
+  }
   const text = decodeTextData(textFormat)
   try {
     await navigator.clipboard.writeText(text)
@@ -501,8 +519,13 @@ function getFormatName(formatType) {
 // Data decoding helpers
 import { base64ToUtf8 } from '@/utils/base64'
 
+const ENCRYPTED_NOTICE = '内容已端到端加密，网页面板无法解密展示，请在桌面客户端中查看。'
+
 function decodeTextData(fmt) {
   if (!fmt || !fmt.data) return '(无数据)'
+  // End-to-end encrypted formats are stored as ciphertext on the server and
+  // cannot be decrypted in the web panel; surface a notice instead of garbage.
+  if (fmt.encrypted) return ENCRYPTED_NOTICE
   // If data is hex-encoded, decode it
   if (fmt.encoding === 'hex') {
     try {
@@ -523,6 +546,7 @@ function decodeTextData(fmt) {
 
 function decodeHTMLData(fmt) {
   if (!fmt || !fmt.data) return '<html><body></body></html>'
+  if (fmt.encrypted) return `<html><body><p>${ENCRYPTED_NOTICE}</p></body></html>`
   if (fmt.encoding === 'hex') {
     try {
       return hexToString(fmt.data)
@@ -540,6 +564,7 @@ function decodeHTMLData(fmt) {
 
 function decodeFilePaths(fmt) {
   if (!fmt || !fmt.data) return []
+  if (fmt.encrypted) return [ENCRYPTED_NOTICE]
   try {
     // File paths might be stored as JSON array or newline-separated
     if (fmt.data.startsWith('[')) {

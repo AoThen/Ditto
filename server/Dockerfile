@@ -32,7 +32,16 @@ WORKDIR /app
 COPY --from=frontend /app/dist /app/web-dist
 COPY --from=backend /app/server /app/server
 
-RUN mkdir -p /app/data
+# Run as an unprivileged user instead of root (P1 FIX). Only the data
+# directory needs to be writable; the binary and static assets stay readable.
+# Note: an existing named volume created by a prior root image keeps its old
+# root ownership; either rebuild the volume or `chown 10001:10001 /app/data`
+# before starting, otherwise the app cannot write the database.
+RUN addgroup -S app && adduser -S -G app -u 10001 app \
+    && mkdir -p /app/data \
+    && chown -R app:app /app/data
+
+USER app
 
 ENV PORT=8080
 ENV DATABASE_PATH=/app/data/ditto_cloud.db

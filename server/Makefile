@@ -5,10 +5,10 @@ build:
 	@echo "Building server..."
 	CGO_ENABLED=1 go build -o bin/server cmd/server/main.go
 
-# 运行（开发模式）
+# 运行（开发模式）—— 纯 HTTP 开发，显式关闭 cookie Secure 标志
 run:
 	@echo "Starting server in debug mode..."
-	go run cmd/server/main.go
+	INSECURE_COOKIES=true go run cmd/server/main.go
 
 # 测试
 test:
@@ -35,6 +35,7 @@ docker-run:
 		-v ./data:/app/data \
 		-e DB_PATH=/app/data/ditto_cloud.db \
 		-e JWT_SECRET=dev-only-secret-change-me-32-bytes-min \
+		-e INSECURE_COOKIES=true \
 		ditto-cloud-server
 
 # 数据库迁移（查看 SQL）

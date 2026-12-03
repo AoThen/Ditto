@@ -23,6 +23,9 @@ services:
       - SYNC_DEFAULT_PULL_LIMIT=${SYNC_DEFAULT_PULL_LIMIT:-1000}
       - SYNC_MAX_PULL_LIMIT=${SYNC_MAX_PULL_LIMIT:-5000}
       - DB_SLOW_THRESHOLD=${DB_SLOW_THRESHOLD:-500ms}
+      # Dev runs over plain HTTP, so cookies must opt out of the Secure flag
+      # explicitly (production keeps Secure cookies by default).
+      - INSECURE_COOKIES=true
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
       interval: 30s

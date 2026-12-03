@@ -22,6 +22,11 @@ const (
 	userMaxFailures  = 10
 	userLockDuration = 1 * time.Hour
 
+	// encryptionMaxFailures throttles online guessing of the encryption
+	// passphrase on sensitive endpoints (P1 FIX).
+	encryptionMaxFailures = 5
+	encryptionBanDuration = 15 * time.Minute
+
 	// failCountWindow is the sliding window behind the failure counters.
 	// Without it, fail_count only ever grew: a counter written days ago would
 	// still trip the ban, and SyncRateLimit would lock a user out forever.
@@ -211,4 +216,47 @@ func (rl *RateLimiter) SyncRateLimit() gin.HandlerFunc {
 func (rl *RateLimiter) deleteRecord(key string) {
 	database.DB.Delete(&model.RateLimitRecord{}, "key = ?", key)
 	rl.cache.Delete(key)
+}
+
+// EncryptionRateLimit throttles the sensitive encryption endpoints by client
+// IP (P1 FIX). These endpoints verify the encryption passphrase; without a
+// limiter a holder of a valid session could guess it online indefinitely.
+// Any response with status >= 400 counts as a failed attempt.
+func (rl *RateLimiter) EncryptionRateLimit() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		clientIP := c.ClientIP()
+		key := "encryption:ip:" + clientIP
+
+		rl.mu.Lock()
+		record := rl.getRecord(key)
+		if record != nil && record.BanUntil != nil && record.BanUntil.After(time.Now()) {
+			rl.mu.Unlock()
+			remaining := record.BanUntil.Sub(time.Now()).Minutes()
+			msg := fmt.Sprintf("尝试次数过多，请 %.0f 分钟后重试", remaining)
+			if remaining < 1 {
+				msg = "尝试次数过多，请 1 分钟后重试"
+			}
+			response.Error(c, http.StatusTooManyRequests, 42903, msg)
+			c.Abort()
+			return
+		}
+		if record != nil && record.BanUntil != nil && record.BanUntil.Before(time.Now()) {
+			rl.deleteRecord(key)
+			record = nil
+		}
+		if record != nil && record.FailCount >= encryptionMaxFailures {
+			rl.mu.Unlock()
+			banUntil := time.Now().Add(encryptionBanDuration)
+			rl.setBanOnly(key, &banUntil)
+			response.Error(c, http.StatusTooManyRequests, 42903, "尝试次数过多，请 15 分钟后重试")
+			c.Abort()
+			return
+		}
+		rl.mu.Unlock()
+
+		c.Next()
+		if c.Writer.Status() >= 400 {
+			rl.atomicIncrement(key)
+		}
+	}
 }
