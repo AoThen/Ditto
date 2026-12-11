@@ -1563,7 +1563,7 @@ static Gdiplus::Bitmap* ScaleGdiplusBitmapForTooltip(Gdiplus::Bitmap* pBitmap)
 		newHeight = 1;
 
 	Gdiplus::Bitmap* pScaled = new Gdiplus::Bitmap(newWidth, newHeight, pBitmap->GetPixelFormat());
-	if (pScaled->GetLastStatus() != Gdiplus::Status::OK)
+	if (pScaled->GetLastStatus() != Gdiplus::Ok)
 	{
 		// Scaled bitmap could not be created (e.g. undefined pixel format);
 		// keep the original image

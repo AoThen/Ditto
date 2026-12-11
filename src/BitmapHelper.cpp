@@ -66,7 +66,7 @@ BOOL CBitmapHelper::GetCBitmap(void* pClip2, CDC* pDC, CBitmap* pBitMap, int nMa
 		return false;
 	}
 
-	const int nHeight = min(nMaxHeight, (int)gdipHeight);
+	int nHeight = min(nMaxHeight, (int)gdipHeight);
 	int nWidth = (nHeight * gdipWidth) / gdipHeight;
 
 	// Cap thumbnail width so ultra-wide sources keep proportional height
