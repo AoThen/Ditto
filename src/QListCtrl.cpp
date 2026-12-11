@@ -1562,7 +1562,15 @@ static Gdiplus::Bitmap* ScaleGdiplusBitmapForTooltip(Gdiplus::Bitmap* pBitmap)
 	if (newHeight == 0)
 		newHeight = 1;
 
+	// GDI+'s operator new is not MFC-aware; DEBUG_NEW rewrites `new` and
+	// breaks Gdiplus::Bitmap construction in debug builds
+#if defined(_DEBUG)
+	#undef new
 	Gdiplus::Bitmap* pScaled = new Gdiplus::Bitmap(newWidth, newHeight, pBitmap->GetPixelFormat());
+	#define new DEBUG_NEW
+#else
+	Gdiplus::Bitmap* pScaled = new Gdiplus::Bitmap(newWidth, newHeight, pBitmap->GetPixelFormat());
+#endif
 	if (pScaled->GetLastStatus() != Gdiplus::Ok)
 	{
 		// Scaled bitmap could not be created (e.g. undefined pixel format);
