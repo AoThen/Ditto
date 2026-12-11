@@ -1,5 +1,8 @@
 name: CI
 
+# Re-triggered to verify 4c8a9d3 (memory leak + resident-memory fixes)
+# now that Actions is enabled on this repo.
+
 on:
   push:
     branches: [main, develop, Mod]
