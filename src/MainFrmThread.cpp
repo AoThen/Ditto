@@ -6,32 +6,33 @@
 #include "cp_main.h"
 #include "ClipboardOCR.h"
 
-// Context for fire-and-forget OCR thread (AfxBeginThread wrapper)
-struct OcrClipContext {
+// Context for fire-and-forget per-clip OCR worker (OcrWorkContext::ThreadProc)
+struct OcrClipContext : public OcrWorkContext {
     int id;
     std::vector<BYTE> data;
     int w, h, s;
 
-    static UINT ThreadProc(LPVOID pParam) {
-        auto ctx = static_cast<OcrClipContext*>(pParam);
-        CStringW text = RunOCR(ctx->data, ctx->w, ctx->h, ctx->s);
+    OcrClipContext(int clipId, std::vector<BYTE> imageData, int width, int height, int stride)
+        : id(clipId), data(std::move(imageData)), w(width), h(height), s(stride)
+    {
+    }
+
+    void Run() override {
+        CStringW text = RunOCR(data, w, h, s);
         if (!text.IsEmpty()) {
             HWND hwnd = theApp.m_pMainWnd ? theApp.m_pMainWnd->GetSafeHwnd() : nullptr;
             if (!hwnd) {
-                Log(StrF(_T("OCR: AfxGetMainWnd returned null, cannot post OCR result for clip %d"), ctx->id));
+                Log(StrF(_T("OCR: AfxGetMainWnd returned null, cannot post OCR result for clip %d"), id));
             } else if (!::IsWindow(hwnd)) {
-                Log(StrF(_T("OCR: main window handle invalid, cannot post OCR result for clip %d"), ctx->id));
+                Log(StrF(_T("OCR: main window handle invalid, cannot post OCR result for clip %d"), id));
             } else {
                 CStringW* pText = new CStringW(text);
-                if (!::PostMessage(hwnd, WM_OCR_COMPLETED, ctx->id, (LPARAM)pText)) {
-                    Log(StrF(_T("OCR: PostMessage failed for clip %d"), ctx->id));
+                if (!::PostMessage(hwnd, WM_OCR_COMPLETED, id, (LPARAM)pText)) {
+                    Log(StrF(_T("OCR: PostMessage failed for clip %d"), id));
                     delete pText;
                 }
             }
         }
-        g_ocrThreadCount--;
-        delete ctx;
-        return 0;
     }
 };
 
@@ -193,21 +194,13 @@ void CMainFrmThread::OnSaveClips()
 				CClip* pClip = pLocalClips->GetNext(posOcr);
 				if (pClip->m_ocrImageData.size() > 0 && pClip->m_id > 0)
 				{
-					Log(StrF(_T("OCR: MainFrmThread launching OCR thread, id=%d, image size=%d"), pClip->m_id, (int)pClip->m_ocrImageData.size()));
-					auto ctx = new OcrClipContext{
+					Log(StrF(_T("OCR: MainFrmThread enqueuing OCR for clip %d, image size=%d"), pClip->m_id, (int)pClip->m_ocrImageData.size()));
+					OcrQueueEnqueue(new OcrClipContext(
 						pClip->m_id,
 						std::move(pClip->m_ocrImageData),
 						pClip->m_ocrWidth,
 						pClip->m_ocrHeight,
-						pClip->m_ocrStride
-					};
-					g_ocrThreadCount++;
-					if (AfxBeginThread(OcrClipContext::ThreadProc, ctx) == nullptr)
-					{
-						Log(StrF(_T("ERROR: AfxBeginThread failed for OCR clip %d"), pClip->m_id));
-						g_ocrThreadCount--;
-						delete ctx;
-					}
+						pClip->m_ocrStride));
 				}
 			}
 		}

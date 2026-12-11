@@ -26,11 +26,23 @@ bool CImageFormatAggregator::AddClip(LPVOID lpData, int nDataSize, int nPos, int
 HGLOBAL CImageFormatAggregator::GetHGlobal()
 {
 	CBitmap bitmap;
-	if (CBitmapHelper::GetCBitmap(m_images, CDC::FromHandle(GetDC(GetActiveWindow())), &bitmap, m_horizontally) == FALSE)
+
+	HWND hActiveWnd = GetActiveWindow();
+	HDC hDC = ::GetDC(hActiveWnd);
+	if (hDC == NULL)
 	{
+		return NULL;
+	}
+
+	if (CBitmapHelper::GetCBitmap(m_images, CDC::FromHandle(hDC), &bitmap, m_horizontally) == FALSE)
+	{
+		::ReleaseDC(hActiveWnd, hDC);
 		bitmap.DeleteObject();
 		return NULL;
 	}
+
+	// The compatible bitmap outlives the DC; release it before converting.
+	::ReleaseDC(hActiveWnd, hDC);
 
 	int count = (int)m_images.GetCount();
 	for (int i = 0; i < count; i++)

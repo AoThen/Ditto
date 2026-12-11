@@ -1081,6 +1081,8 @@ BOOL RemoveOldEntries(bool checkIdleTime)
 		CppSQLite3DB db;
 		CString csDbPath = CGetSetOptions::GetDBPath();
 		db.open(csDbPath);
+		// Background cleanup only: keep this connection's page cache small
+		db.execQuery(_T("PRAGMA cache_size=-2000;"));
 
 		if (CGetSetOptions::GetCheckForMaxEntries())
 		{

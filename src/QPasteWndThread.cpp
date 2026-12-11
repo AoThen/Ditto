@@ -396,11 +396,23 @@ void CQPasteWndThread::OnLoadExtraData(void *param)
 				}
 				else if (it->m_cfType == theApp.m_RTFFormat)
 				{
-					ATL::CCritSecLock csLock(pasteWnd->m_CritSection.m_sect);
+					// Very large RTF payloads would sit in the cache for the
+					// whole panel session; treat them like unloaded data.
+					if (it->m_hgData != NULL &&
+						GlobalSize(it->m_hgData) > 512 * 1024)
+					{
+						ATL::CCritSecLock csLock(pasteWnd->m_CritSection.m_sect);
+						pasteWnd->m_cf_NO_rtfCache[it->m_parentId] = true;
+						it->Free();
+					}
+					else
+					{
+						ATL::CCritSecLock csLock(pasteWnd->m_CritSection.m_sect);
 
-					pasteWnd->m_cf_rtfCache[it->m_parentId] = *it;
-					//the cache now owns the format data
-					Log(StrF(_T("Loaded, extra data for clip %d, rtf cache count: %d"), it->m_parentId, pasteWnd->m_cf_rtfCache.size()));
+						pasteWnd->m_cf_rtfCache[it->m_parentId] = *it;
+						//the cache now owns the format data
+						Log(StrF(_T("Loaded, extra data for clip %d, rtf cache count: %d"), it->m_parentId, pasteWnd->m_cf_rtfCache.size()));
+					}
 				}
 
 				::PostMessage(pasteWnd->m_hWnd, NM_REFRESH_ROW, it->m_parentId, it->m_clipRow);

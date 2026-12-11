@@ -945,6 +945,18 @@ BOOL CQPasteWnd::HideQPasteWindow(bool releaseFocus, BOOL clearSearchData)
 		ShowWindow(SW_HIDE);
 	}
 
+	//The window is hidden now: free the thumbnail/RTF caches so their
+	//images stop being resident while the panel is closed. The extra-data
+	//thread reloads them lazily on the next show.
+	{
+		ATL::CCritSecLock csLock(m_CritSection.m_sect);
+
+		m_cf_dibCache.clear();
+		m_cf_NO_dibCache.clear();
+		m_cf_rtfCache.clear();
+		m_cf_NO_rtfCache.clear();
+	}
+
 	if (clearSearchData == TRUE)
 	{
 		//Reset the selection in the search combo
@@ -8596,10 +8608,14 @@ bool CQPasteWnd::DoDeleteAllNonUsedClips()
 	DeleteNonUsedClips(true);
 	FillList();
 
-	m_cf_dibCache.clear();
-	m_cf_NO_dibCache.clear();
-	m_cf_rtfCache.clear();
-	m_cf_NO_rtfCache.clear();
+	{
+		ATL::CCritSecLock csLock(m_CritSection.m_sect);
+
+		m_cf_dibCache.clear();
+		m_cf_NO_dibCache.clear();
+		m_cf_rtfCache.clear();
+		m_cf_NO_rtfCache.clear();
+	}
 
 	return true;
 }

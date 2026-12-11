@@ -212,9 +212,8 @@ void CDeleteClipData::CloseDescriptionWindow()
 {
 	if (m_pDescriptionWindow != nullptr)
 	{
-		m_pDescriptionWindow->CloseWindow();
+		// CToolTipEx destroys itself in PostNcDestroy
 		m_pDescriptionWindow->DestroyWindow();
-		delete m_pDescriptionWindow;
 		m_pDescriptionWindow = nullptr;
 	}
 }

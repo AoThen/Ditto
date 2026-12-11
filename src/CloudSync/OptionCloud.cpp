@@ -17,63 +17,51 @@
 #define new DEBUG_NEW
 #endif
 
-// Context for fire-and-forget batch OCR thread (AfxBeginThread wrapper)
-struct OcrBatchContext {
+// Context for fire-and-forget batch OCR thread (OcrWorkContext::ThreadProc)
+struct OcrBatchContext : public OcrWorkContext {
     std::vector<int> ids;
     HWND hMainWnd;
     std::atomic<bool>* pRunning;
 
-    static UINT ThreadProc(LPVOID pParam) {
-        auto ctx = static_cast<OcrBatchContext*>(pParam);
-        std::vector<OcrWorkItem> items;
-        for (int clipId : ctx->ids)
+    OcrBatchContext(std::vector<int> clipIds, HWND hwnd, std::atomic<bool>* running)
+        : ids(std::move(clipIds)), hMainWnd(hwnd), pRunning(running)
+    {
+    }
+
+    void Run() override {
+        // Process one clip at a time so at most one full-size image is
+        // resident at any moment.
+        int attempted = 0;
+        int success = 0;
+        for (int clipId : ids)
         {
             CClip clip;
             CSingleLock lockDb(&theApp.m_csDb, TRUE);
             bool loaded = clip.LoadFormats(clipId, false, false, -1);
             lockDb.Unlock();
-            if (loaded && ExtractClipImageData(&clip))
-            {
-                items.push_back({clipId, std::move(clip.m_ocrImageData),
-                                 clip.m_ocrWidth, clip.m_ocrHeight, clip.m_ocrStride});
-            }
-        }
+            if (!loaded || !ExtractClipImageData(&clip))
+                continue;
 
-        if (items.empty())
-        {
-            if (::IsWindow(ctx->hMainWnd))
-                ::PostMessage(ctx->hMainWnd, WM_OCR_BATCH_DONE, 0, 0);
-            *ctx->pRunning = false;
-            g_ocrThreadCount--;
-            delete ctx;
-            return 0;
-        }
-
-        int success = 0;
-        for (const auto& item : items)
-        {
-            CStringW text = RunOCR(item.imageData, item.width, item.height, item.stride);
+            attempted++;
+            CStringW text = RunOCR(clip.m_ocrImageData, clip.m_ocrWidth, clip.m_ocrHeight, clip.m_ocrStride);
             if (!text.IsEmpty())
             {
-                if (::IsWindow(ctx->hMainWnd))
+                if (::IsWindow(hMainWnd))
                 {
                     auto* pText = new CStringW(text);
-                    if (!::PostMessage(ctx->hMainWnd, WM_OCR_COMPLETED,
-                                       item.clipId, (LPARAM)pText))
+                    if (!::PostMessage(hMainWnd, WM_OCR_COMPLETED,
+                                       clipId, (LPARAM)pText))
                         delete pText;
                 }
                 success++;
             }
         }
 
-        if (::IsWindow(ctx->hMainWnd))
-            ::PostMessage(ctx->hMainWnd, WM_OCR_BATCH_DONE,
-                          (WPARAM)items.size(), (LPARAM)success);
+        if (::IsWindow(hMainWnd))
+            ::PostMessage(hMainWnd, WM_OCR_BATCH_DONE,
+                          (WPARAM)attempted, (LPARAM)success);
 
-        *ctx->pRunning = false;
-        g_ocrThreadCount--;
-        delete ctx;
-        return 0;
+        *pRunning = false;
     }
 };
 
@@ -875,13 +863,7 @@ void COptionCloud::OnForceReOcr()
 
     HWND hMainWnd = AfxGetMainWnd()->GetSafeHwnd();
     // Load images and run OCR on background thread to avoid UI freeze
-    auto ctx = new OcrBatchContext{std::move(ids), hMainWnd, &running};
-    g_ocrThreadCount++;
-    if (AfxBeginThread(OcrBatchContext::ThreadProc, ctx) == nullptr)
-    {
-        g_ocrThreadCount--;
-        delete ctx;
-    }
+    OcrQueueEnqueue(new OcrBatchContext(std::move(ids), hMainWnd, &running));
 }
 
 // ---------------------------------------------------------------------------

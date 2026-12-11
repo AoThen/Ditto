@@ -23,12 +23,14 @@ void CGdiImageDrawer::Reset()
 
 BOOL CGdiImageDrawer::LoadStdImage(UINT id, LPCTSTR pType)
 {
+	Reset();
 	m_pStdImage = new CGdiPlusBitmapResource;
 	return m_pStdImage->Load(id, pType);
 }
 
 BOOL CGdiImageDrawer::LoadRaw(unsigned char* bitmapData, int imageSize)
 {
+	Reset();
 	m_pStdImage = new CGdiPlusBitmapResource;
 	return m_pStdImage->LoadRaw(bitmapData, imageSize);
 }

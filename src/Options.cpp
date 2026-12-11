@@ -2025,7 +2025,9 @@ BOOL CGetSetOptions::GetShowAllClipsInMainList()
 
 long CGetSetOptions::GetMaxClipSizeInBytes()
 {
-	return GetProfileLong("MaxClipSizeInBytes", 0);
+	// 20MB default caps the whole-clip rejection in Clip.cpp for giant
+	// copies; installs that explicitly saved 0 keep unlimited.
+	return GetProfileLong("MaxClipSizeInBytes", 20 * 1024 * 1024);
 }
 
 void CGetSetOptions::SetMaxClipSizeInBytes(long lSize)

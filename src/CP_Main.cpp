@@ -1083,6 +1083,9 @@ int CCP_MainApp::ExitInstance()
 
 	// Bounded wait for OCR threads before DLL unload. OCR threads do not
 	// touch m_db, so a timeout here only skips the DLL/handle cleanup.
+	// Drain the pending queue first so queued (not yet started) work items
+	// are destroyed instead of holding full-size image data.
+	OcrQueueDrainForExit();
 	{
 		int ocrWait = 0;
 		while (g_ocrThreadCount > 0 && ocrWait < 1000)

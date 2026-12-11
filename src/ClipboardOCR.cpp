@@ -3,6 +3,7 @@
 #include "Options.h"
 #include "CP_Main.h"
 #include <memory>
+#include <deque>
 
 static CCriticalSection g_cs;
 static HMODULE          g_hDll = nullptr;
@@ -168,4 +169,72 @@ void CleanupOCR()
     g_pfnOcrRecognize = nullptr;
     g_pfnOcrFreeString = nullptr;
     g_pfnOcrDestroy = nullptr;
+}
+
+// ---------------------------------------------------------------------------
+// Bounded OCR worker queue. RunOCR is serialized on g_cs, so running more
+// than a couple of threads just queues whole images in memory.
+// ---------------------------------------------------------------------------
+
+static const int kOcrMaxConcurrent = 2;
+
+static CCriticalSection g_csOcrQueue;
+static std::deque<OcrWorkContext*> g_ocrPending;
+static std::atomic<bool> g_ocrExiting{false};
+
+// Caller holds g_csOcrQueue
+static bool TrySpawnOcrThread(OcrWorkContext* pCtx)
+{
+    if (g_ocrExiting.load() || g_ocrThreadCount.load() >= kOcrMaxConcurrent)
+        return false;
+
+    g_ocrThreadCount++;
+    if (AfxBeginThread(OcrWorkContext::ThreadProc, pCtx) == nullptr)
+    {
+        g_ocrThreadCount--;
+        Log(_T("OCR: AfxBeginThread failed, item stays queued"));
+        return false;
+    }
+
+    return true;
+}
+
+UINT OcrWorkContext::ThreadProc(LPVOID pParam)
+{
+    OcrWorkContext* ctx = static_cast<OcrWorkContext*>(pParam);
+    ctx->Run();
+    g_ocrThreadCount--;
+    delete ctx;
+
+    // Hand our concurrency slot to one queued context
+    {
+        CSingleLock lock(&g_csOcrQueue, TRUE);
+        if (!g_ocrPending.empty())
+        {
+            OcrWorkContext* pNext = g_ocrPending.front();
+            g_ocrPending.pop_front();
+            if (!TrySpawnOcrThread(pNext))
+                g_ocrPending.push_front(pNext);
+        }
+    }
+
+    return 0;
+}
+
+void OcrQueueEnqueue(OcrWorkContext* pContext)
+{
+    CSingleLock lock(&g_csOcrQueue, TRUE);
+    if (!TrySpawnOcrThread(pContext))
+        g_ocrPending.push_back(pContext);
+}
+
+void OcrQueueDrainForExit()
+{
+    CSingleLock lock(&g_csOcrQueue, TRUE);
+    g_ocrExiting.store(true);
+    while (!g_ocrPending.empty())
+    {
+        delete g_ocrPending.front();
+        g_ocrPending.pop_front();
+    }
 }

@@ -13,7 +13,9 @@
 
 using json = nlohmann::json;
 
-const int CCloudSyncManager::CLOUD_PUSH_BATCH_SIZE = 200;
+// Smaller pages keep the Base64/AES working set low; hasMore pagination
+// (pageCount >= limit) still drains the queue, just in more requests.
+const int CCloudSyncManager::CLOUD_PUSH_BATCH_SIZE = 50;
 
 // FILETIME epoch is January 1, 1601. Unix epoch is January 1, 1970.
 // Offset = 369 years * 365.25 days * 86400 seconds * 10000000 100-ns intervals

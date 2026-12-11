@@ -124,14 +124,6 @@ protected:
 	afx_msg LRESULT OnPinyinRebuilt(WPARAM wParam, LPARAM lParam);
 };
 
-struct OcrWorkItem {
-    int clipId;
-    std::vector<BYTE> imageData;
-    int width;
-    int height;
-    int stride;
-};
-
 #endif
 
 

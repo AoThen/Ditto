@@ -220,6 +220,18 @@ CQListCtrl::CQListCtrl()
 
 CQListCtrl::~CQListCtrl()
 {
+	if (m_pToolTip != NULL)
+	{
+		// CToolTipEx destroys itself in PostNcDestroy, so by the time this
+		// destructor runs the object may already be gone; only touch it
+		// while its window is still alive
+		if (::IsWindow(m_toolTipHwnd))
+		{
+			m_pToolTip->DestroyWindow();
+		}
+		m_pToolTip = NULL;
+	}
+
 	if (m_pchTip != NULL)
 		delete[] m_pchTip;
 
@@ -1524,6 +1536,52 @@ bool CQListCtrl::PostEventLoadedCheckDescription(int updatedRow)
 	return loadedClip;
 }
 
+// Downscale a tooltip preview bitmap to the screen resolution so the viewer
+// keeps full on-screen detail without holding a much larger decoded image.
+static Gdiplus::Bitmap* ScaleGdiplusBitmapForTooltip(Gdiplus::Bitmap* pBitmap)
+{
+	if (pBitmap == NULL)
+		return NULL;
+
+	const int screenWidth = ::GetSystemMetrics(SM_CXSCREEN);
+	const int screenHeight = ::GetSystemMetrics(SM_CYSCREEN);
+
+	const UINT width = pBitmap->GetWidth();
+	const UINT height = pBitmap->GetHeight();
+	if (width == 0 || height == 0 ||
+		(width <= (UINT)screenWidth && height <= (UINT)screenHeight))
+	{
+		return pBitmap;
+	}
+
+	double scale = min((double)screenWidth / width, (double)screenHeight / height);
+	UINT newWidth = (UINT)(width * scale);
+	UINT newHeight = (UINT)(height * scale);
+	if (newWidth == 0)
+		newWidth = 1;
+	if (newHeight == 0)
+		newHeight = 1;
+
+	Gdiplus::Bitmap* pScaled = new Gdiplus::Bitmap(newWidth, newHeight, pBitmap->GetPixelFormat());
+	if (pScaled->GetLastStatus() != Gdiplus::Status::OK)
+	{
+		// Scaled bitmap could not be created (e.g. undefined pixel format);
+		// keep the original image
+		delete pScaled;
+		return pBitmap;
+	}
+
+	{
+		Gdiplus::Graphics graphics(pScaled);
+		graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+		graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+		graphics.DrawImage(pBitmap, Gdiplus::Rect(0, 0, newWidth, newHeight), 0, 0, width, height, Gdiplus::UnitPixel);
+	}
+	delete pBitmap;
+
+	return pScaled;
+}
+
 bool CQListCtrl::ShowFullDescription(bool bFromAuto, bool fromNextPrev)
 {
 	if (this->GetSelectedCount() == 0)
@@ -1574,7 +1632,12 @@ bool CQListCtrl::ShowFullDescription(bool bFromAuto, bool fromNextPrev)
 	{
 		if (m_pToolTip != NULL)
 		{
-			m_pToolTip->DestroyWindow();
+			// CToolTipEx destroys itself in PostNcDestroy
+			if (::IsWindow(m_toolTipHwnd))
+			{
+				m_pToolTip->DestroyWindow();
+			}
+			m_pToolTip = NULL;
 		}
 
 		m_pToolTip = new CToolTipEx;
@@ -1738,14 +1801,14 @@ bool CQListCtrl::ShowFullDescription(bool bFromAuto, bool fromNextPrev)
 		Clip.m_cfType = CF_DIB;
 		if (GetClipData(nItem, Clip) && Clip.m_hgData)
 		{
-			m_pToolTip->SetGdiplusBitmap(Clip.CreateGdiplusBitmap());
+			m_pToolTip->SetGdiplusBitmap(ScaleGdiplusBitmapForTooltip(Clip.CreateGdiplusBitmap()));
 		}
 		else
 		{
 			Clip.m_cfType = theApp.m_PNG_Format;
 			if (GetClipData(nItem, Clip) && Clip.m_hgData)
 			{
-				m_pToolTip->SetGdiplusBitmap(Clip.CreateGdiplusBitmap());
+				m_pToolTip->SetGdiplusBitmap(ScaleGdiplusBitmapForTooltip(Clip.CreateGdiplusBitmap()));
 			}
 		}
 

@@ -266,7 +266,7 @@ protected:
 	HFONT m_SmallFont;
 	CAccels	m_Accels;
 	CMapIDtoCF m_RTFData;
-	CLruCache<int, CString, 500> m_rtfCache;
+	CLruCache<int, CString, 200> m_rtfCache;
 	CToolTipEx *m_pToolTip;
 	HWND m_toolTipHwnd;
 	CFont m_Font;
