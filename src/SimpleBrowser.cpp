@@ -380,8 +380,11 @@ void SimpleBrowser::Clear()
 
 			::VariantInit(&open_features);
 			::VariantInit(&open_replace);
-			
-			hr = document->open(::SysAllocString(L"text/html"),
+
+			// the mime type string is owned by us, document->open does not free it
+			BSTR open_mime = ::SysAllocString(L"text/html");
+
+			hr = document->open(open_mime,
 			                    open_name,
 			                    open_features,
 			                    open_replace,
@@ -396,7 +399,9 @@ void SimpleBrowser::Clear()
 			}
 
 			::VariantClear(&open_name);
-			
+
+			::SysFreeString(open_mime);
+
 			document->Release();
 			document = NULL;
 		

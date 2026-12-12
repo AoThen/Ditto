@@ -834,15 +834,21 @@ LPVOID CGetSetOptions::GetProfileData(CString csName, DWORD &dwLength)
 		return NULL;
 	}
 
-	HKEY hkKey;
+	HKEY hkKey = NULL;
 
 	long lResult = RegOpenKeyEx(HKEY_CURRENT_USER, _T(REG_PATH),
 		NULL, KEY_READ, &hkKey);
 
+	if(lResult != ERROR_SUCCESS)
+		return NULL;
+
 	lResult = ::RegQueryValueEx(hkKey , csName, NULL, NULL, NULL, &dwLength);
 
 	if(lResult != ERROR_SUCCESS)
+	{
+		RegCloseKey(hkKey);
 		return NULL;
+	}
 
 	LPVOID lpVoid = new BYTE[dwLength];
 
@@ -851,7 +857,10 @@ LPVOID CGetSetOptions::GetProfileData(CString csName, DWORD &dwLength)
 	RegCloseKey(hkKey);
 
 	if(lResult != ERROR_SUCCESS)
+	{
+		delete []lpVoid;
 		return NULL;
+	}
 
 	return lpVoid;
 }

@@ -26,5 +26,6 @@ public:
 	void TryOpenDatabase();
 	LRESULT OnOptionsClosed(WPARAM wParam, LPARAM lParam);
 	afx_msg void OnHotKey(UINT nHotKeyId, UINT nKey1, UINT nKey2);
+	virtual void PostNcDestroy();
 };
 

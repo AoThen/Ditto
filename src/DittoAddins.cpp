@@ -120,6 +120,12 @@ bool CDittoAddins::AddPrePasteAddinsToMenu(CMenu *pMenu)
 		pMenu->InsertMenu(17, MF_BYPOSITION | MF_SEPARATOR);
 		pMenu->InsertMenu(18, MF_BYPOSITION|MF_ENABLED|MF_STRING|MF_POPUP, (UINT_PTR)AllAddinsMenu, theApp.m_Language.GetString("Add_Ins", "Add-Ins"));
 	}
+	else
+	{
+		//No addins supplied menu items, the menu was not inserted into the
+		//parent menu so destroy it to avoid leaking a HMENU on every right click
+		::DestroyMenu(AllAddinsMenu);
+	}
 
 	return bRet;
 }

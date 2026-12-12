@@ -907,6 +907,7 @@ BOOL RestoreDB(CString backupPath)
 		TCHAR cause[255];
 		pEx->GetErrorMessage(cause, 255);
 		errorMessage.Format(_T("Exception: %s"), cause);
+		pEx->Delete();
 	}
 	catch (...)
 	{

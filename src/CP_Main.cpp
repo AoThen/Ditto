@@ -502,8 +502,10 @@ void CCP_MainApp::CloseNoDbWindow()
 {
 	if (m_pNoDbMainFrame != NULL)
 	{
-		m_pNoDbMainFrame->CloseWindow();
-		delete m_pNoDbMainFrame;
+		// CNoDbFrameWnd deletes itself in PostNcDestroy (CFrameWnd behavior),
+		// so destroy the window instead of deleting the object directly.
+		// CloseWindow() would only minimize the window, leaving the object alive.
+		m_pNoDbMainFrame->DestroyWindow();
 		m_pNoDbMainFrame = NULL;
 	}
 }

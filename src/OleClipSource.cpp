@@ -259,6 +259,7 @@ BOOL COleClipSource::DoImmediateRender()
 					CString cs;
 					cs.Format(_T("chai script paste exception: %s"), szCause);
 					Log(cs);
+					ex->Delete();
 				}
 				catch (...)
 				{

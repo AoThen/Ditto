@@ -160,6 +160,9 @@ BOOL CRRECToolbar::Create( CWnd* parent, CRect& rc, int resourceId)
 		::GetObject(hBitmap, sizeof (bm), &bm);
 		AddBitmap(bm.bmWidth / pData->wWidth, CBitmap::FromHandle (hBitmap));
 
+		//TB_ADDBITMAP copies the image data, the handle stays owned by us
+		::DeleteObject(hBitmap);
+
 		UnlockResource(hGlobal);
 		FreeResource(hGlobal);
 

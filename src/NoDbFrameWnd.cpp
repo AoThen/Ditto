@@ -84,6 +84,19 @@ void CNoDbFrameWnd::OnFirstExitNoDb()
 	this->SendMessage(WM_CLOSE, 0, 0);
 }
 
+void CNoDbFrameWnd::PostNcDestroy()
+{
+	// CFrameWnd is self-deleting (delete this in the base PostNcDestroy).
+	// Clear the app pointer first so no code can touch a dangling pointer
+	// after the window destroys itself through any path.
+	if (theApp.m_pNoDbMainFrame == this)
+	{
+		theApp.m_pNoDbMainFrame = NULL;
+	}
+
+	CFrameWnd::PostNcDestroy();
+}
+
 LRESULT CNoDbFrameWnd::OnTrayNotification(WPARAM wParam, LPARAM lParam)
 {
 	m_trayIcon.OnTrayNotification(wParam, lParam);

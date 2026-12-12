@@ -45,6 +45,8 @@ protected:
 	HWND m_NotificationWnd;
 	CBitmap m_bmOpenFolder;
 	CBitmap m_bmClosedFolder;
+	//Owned by this class, the tree control does not destroy the image list
+	CImageList m_imageList;
 	bool m_bSendAllready;
 	CAccels m_actions;
 

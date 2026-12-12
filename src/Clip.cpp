@@ -859,6 +859,7 @@ int CClip::LoadFromClipboard(CClipTypes* pClipTypes, bool checkClipboardIgnore, 
 		CString cs;
 		cs.Format(_T("save copy exception: %s"), szCause);
 		Log(cs);
+		ex->Delete();
 	}
 	catch (...)
 	{

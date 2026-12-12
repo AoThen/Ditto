@@ -89,6 +89,7 @@ bool ChaiScriptOnCopy::ProcessScript(CDittoChaiScript &clipData, std::string scr
 		TCHAR szCause[255];
 		ex->GetErrorMessage(szCause, 255);
 		m_lastError.Format(_T("ProcessScript exception: %s"), szCause);
+		ex->Delete();
 	}
 	catch (...)
 	{

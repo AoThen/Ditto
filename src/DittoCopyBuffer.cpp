@@ -11,6 +11,7 @@ CDittoCopyBuffer::CDittoCopyBuffer() :
 {
 	m_bActive = false;
 	m_dwLastPaste = 0;
+	m_pClipboard = NULL;
 }
 
 CDittoCopyBuffer::~CDittoCopyBuffer(void)
@@ -176,13 +177,25 @@ bool CDittoCopyBuffer::PastCopyBuffer(long lCopyBuffer)
 
 					Log(StrF(_T("PastCopyBuffer sent paste, starting thread to restore clipboard, Delay = %d"), m_pClipboard->m_lRestoreDelay));
 
-					AfxBeginThread(CDittoCopyBuffer::DelayRestoreClipboard, (LPVOID)this, THREAD_PRIORITY_LOWEST);
-
-					bRet = true;
+					CWinThread *pThread = AfxBeginThread(CDittoCopyBuffer::DelayRestoreClipboard, (LPVOID)this, THREAD_PRIORITY_LOWEST);
+					if(pThread == NULL)
+					{
+						//The restore thread could not be created, nothing will
+						//own or delete m_pClipboard any more, free it here
+						Log(_T("PastCopyBuffer failed to start restore thread"));
+						delete m_pClipboard;
+						m_pClipboard = NULL;
+					}
+					else
+					{
+						bRet = true;
+					}
 				}
 				else
 				{
 					Log(_T("PastCopyBuffer failed to save clipboard"));
+					delete m_pClipboard;
+					m_pClipboard = NULL;
 				}
 			}
 		}
@@ -231,6 +244,9 @@ UINT CDittoCopyBuffer::DelayRestoreClipboard(LPVOID pParam)
 
 		delete pLocalClipboard;
 		pLocalClipboard = NULL;
+
+		//The object is gone, do not leave the member pointer dangling
+		pBuffer->m_pClipboard = NULL;
 
 		pBuffer->m_Pasting.SetEvent();
 	}

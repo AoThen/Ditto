@@ -75,8 +75,12 @@ int CGroupTree::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	iml.Add(&m_bmOpenFolder, RGB(255, 0, 0));
 	
 
-	SetImageList(&iml, TVSIL_NORMAL);
-	iml.Detach();
+	//Hand the image list over to the member m_imageList (its destructor frees
+	//the HIMAGELIST) instead of Detach()ing a local object, which leaked the
+	//list every time this control was created
+	m_imageList.Attach(iml.Detach());
+
+	SetImageList(&m_imageList, TVSIL_NORMAL);
 
 	m_actions.AddAccel(ActionEnums::NEWGROUP, ACCEL_MAKEKEY(VK_F7, HOTKEYF_CONTROL));
 	m_actions.AddAccel(ActionEnums::CLIP_PROPERTIES, ACCEL_MAKEKEY(VK_RETURN, HOTKEYF_ALT));

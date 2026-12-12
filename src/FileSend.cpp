@@ -224,6 +224,7 @@ BOOL CFileSend::SendFile(CString csFile)
 		TCHAR szError[100];
 		e->GetErrorMessage(szError, 100);
 		LogSendRecieveInfo(StrF(_T("Exception - Error in Send file, error: %s"), szError));
+		e->Delete();
 	}
 	
 	delete []pBuffer;

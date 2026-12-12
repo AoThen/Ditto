@@ -97,6 +97,8 @@ BOOL CProcessPaste::DoPaste()
 			delete m_pOle;
 			m_pOle = NULL;
 		}
+
+		ex->Delete();
 	}
 	catch (...) 
 	{
@@ -138,6 +140,7 @@ BOOL CProcessPaste::DoDrag()
 		ex->GetErrorMessage(szCause, 255);
 		m_lastErrorMessage.Format(_T("Drag drop exception: %s"), szCause);
 		Log(m_lastErrorMessage);
+		ex->Delete();
 	}
 	catch (...)
 	{
@@ -158,6 +161,7 @@ BOOL CProcessPaste::DoDrag()
 		ex->GetErrorMessage(szCause, 255);
 		m_lastErrorMessage.Format(_T("Drag drop exception 2: %s"), szCause);
 		Log(m_lastErrorMessage);
+		ex->Delete();
 	}
 	catch (...)
 	{
